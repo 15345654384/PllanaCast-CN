@@ -1,0 +1,51 @@
+name: PllanaCast CN 0.6.5 diagnostic app
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the checked 0.6.5 app and update the MGU Store catalog
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish:
+    if: github.repository == '15345654384/PllanaCast-CN'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: 15345654384/PllanaCast-CN
+          ref: diagnostic-065
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: 8cfae23db27e51d86f84e65b13ce0592668d8df9
+          path: .store
+          persist-credentials: false
+      - name: Build and validate the 0.6.5 app with the 0.6.4 receiver
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          curl -fLsS --retry 3 'https://github.com/15345654384/PllanaCast-CN/releases/download/v0.6.4/pllana-airplay-receiver%400.6.4.tgz' -o dist/pllana-airplay-receiver@0.6.4.tgz
+          bash tools/check_diagnostic.sh
+      - name: Publish the app and update the catalog
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          gh release create v0.6.5 --target '${{ github.sha }}' --title 'PllanaCast CN 0.6.5 诊断版' \
+            --notes '仅更新应用，接收器保留 0.6.4。DLNA 视频默认保留控制栏，新增手动全屏按钮。修正中文字体选择。用于排查首帧后返回车机菜单，故障修复尚未实车验证。请停车测试。' \
+            pllana_airplay@0.6.5.tgz catalog.json SHA256SUMS
+          gh release upload catalog catalog.json --clobber
