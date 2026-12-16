@@ -29,7 +29,7 @@ def main():
     catalog = {'schema': 2, 'components': [
         {'id': 'pllana-airplay-receiver', 'kind': 'tool', 'title': 'PllanaCast CN 接收器',
          'description': '宝马视频与音频接收服务',
-         'author': 'Leon Pllana IT-Solutions', 'version': args.runtime_version, 'artifact': artifact(runtime, args.tag),
+         'author': 'Leon Pllana IT-Solutions', 'version': args.runtime_version, 'artifact': artifact(runtime, 'v' + args.runtime_version),
          'requires': {'mgu-deploy': '0.7.17'}, 'uninstallable': True, 'mguHmi': ['ID7']},
         {'id': 'pllana_airplay', 'kind': 'app', 'title': 'PllanaCast CN',
          'description': '宝马无线投屏，支持 AirPlay 镜像和 DLNA 视频',

@@ -13,5 +13,6 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'airplay-store-check-'));
 const app = sandbox.module.exports.validateArtifact(path.resolve(appPath), work);
 const tool = sandbox.module.exports.validateArtifact(path.resolve(toolPath), work);
 assert.equal(app.id, 'pllana_airplay'); assert.equal(tool.id, 'pllana-airplay-receiver');
-assert.equal(app.version, tool.version);
+if (app.version === '0.6.5') assert.equal(tool.version, '0.6.4');
+else assert.equal(app.version, tool.version);
 console.log('Store deploy validator accepted ' + app.id + '@' + app.version + ' and ' + tool.id + '@' + tool.version);

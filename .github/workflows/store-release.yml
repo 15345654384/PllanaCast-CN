@@ -3,7 +3,7 @@ name: Store release (runtime + app)
 # Build on push. Publish only from a manually dispatched main build.
 on:
   push:
-    branches: [main, pllanacast-cn, 'claude/**', 'codex/**']
+    branches: [diagnostic-065, main, pllanacast-cn, 'claude/**', 'codex/**']
   workflow_dispatch:
     inputs:
       publish:
@@ -19,7 +19,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/diagnostic-065' && github.repository == '15345654384/PllanaCast-CN'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: 8cfae23db27e51d86f84e65b13ce0592668d8df9
+          path: .store
+          persist-credentials: false
+      - name: Validate app against existing receiver
+        run: |
+          mkdir -p dist
+          curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.6.4/pllana-airplay-receiver%400.6.4.tgz" -o dist/pllana-airplay-receiver@0.6.4.tgz
+          bash tools/check_diagnostic.sh
+      - name: Publish only on explicit dispatch
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          gh release create v0.6.5 --target "$GITHUB_SHA" --title "PllanaCast CN 0.6.5 诊断版" --notes "仅更新应用，接收器保留 0.6.4。DLNA 默认保留控制栏，可手动选择全屏。修正中文字体选择。用于排查首帧后退回车机菜单，尚未实车确认修复。请停车测试。" pllana_airplay@0.6.5.tgz catalog.json SHA256SUMS
+          gh release upload catalog catalog.json --clobber
+
   build:
+    if: github.ref != 'refs/heads/diagnostic-065'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container: debian:12

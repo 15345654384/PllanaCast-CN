@@ -19,6 +19,17 @@ def configure_kit(kit, prebaked_fonts=False):
         atlas = (fonts / 'airplay.json').read_bytes()
         if hashlib.sha256(atlas).hexdigest() != manifest['atlas_sha256']:
             raise RuntimeError('Prebaked font atlas checksum differs')
+        # The SDK normally routes all Chinese strings to a shared atlas.
+        # Keep translated labels on our complete UI atlas, with fallback for metadata.
+        loader = kit / 'runtime/fonts.js'
+        source = loader.read_text()
+        selector = "name = 'cjk';"
+        if source.count(selector) != 1:
+            raise RuntimeError('unexpected SDK CJK selector')
+        loader.write_text(source.replace(selector, '''{
+        const local = (name === 'airplay' || name === 'label') && family(name);
+        if (!local || !Array.from(text).every(ch => local[0].glyphs[ch.codePointAt(0)])) name = 'cjk';
+    }'''))
         data = json.loads(atlas)
         output.mkdir(parents=True, exist_ok=True)
         (output / 'airplay.json').write_bytes(atlas)

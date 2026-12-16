@@ -75,6 +75,18 @@ Promise.resolve(started).then(async()=>{
     await renderLoop();assert.strictEqual(videoDraws,3);
     receiver.emit('state',{profile:'auto',phase:'audio',mode:'audio',frame:{generation:'old-video'}});
     await renderLoop();assert.strictEqual(presented,false);assert.strictEqual(videoDraws,3,'audio returns to music without drawing the old video');
+    const cast = {sender:'android',mode:'hls',phase:'loading',profile:'auto'};
+    receiver.emit('state',cast); await renderLoop(); assert.strictEqual(presented,false);
+    const frame = {generation:'quark', width:1600,height:560};
+    receiver.emit('state',Object.assign({},cast,{phase:'mirroring',frame}));
+    await renderLoop(); assert.strictEqual(presented,false); assert.strictEqual(videoDraws,4);
+    clock+=30000; await renderLoop(); assert.strictEqual(presented,false);
+    clicks.BTN_FULL(); await renderLoop(); assert.strictEqual(presented,true);
+    ctx.display.onPresentationInput(); clock+=10000; await renderLoop();
+    assert.strictEqual(presented,false,'DLNA stays windowed after leaving full screen');
+    clicks.BTN_FULL(); await renderLoop(); visible.forEach(fn=>fn('MAIN',false));
+    visible.forEach(fn=>fn('MAIN',true)); await renderLoop(); assert.strictEqual(presented,false);
+    receiver.emit("state",{profile:"auto",phase:"audio",mode:"audio",frame:null});
     await clicks.BTN_STOP();assert.strictEqual(receiver.stops,1);
     let confirmStop;
     stopResult=new Promise(resolve=>{confirmStop=resolve;});

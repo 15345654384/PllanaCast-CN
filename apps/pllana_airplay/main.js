@@ -18,6 +18,9 @@ mgu.run({ async start(ctx) {
     const artwork = new MusicArtworkBridge(ctx.display, path.join(ctx.dataDir, 'airplay'));
     let state = receiver.state, notice = '', closing = false, controlsUntil = 0, diagnosis = '', diagnosedAt = 0;
     let mirrorResumeUntil = 0, disconnecting = null, p2pText = '', p2pAt = 0;
+    // The 0.6.4 backend marks all DLNA senders (including iOS) as android.
+    const dlnaVideo = s => s.sender === 'android' && s.mode === 'hls';
+    let dlnaFull = false, lastDisplay = '';
     const isAudio = next => next.mode === 'audio' || next.profile === 'audio';
     const screenViewport = () => {
         const screen = ctx.display.gpu && ctx.display.gpu.screen;
@@ -26,7 +29,13 @@ mgu.run({ async start(ctx) {
     };
     const uid = process.getuid ? process.getuid() : 0;
     const unreachable = () => !receiver.socket || receiver.socket.connecting || receiver.socket.destroyed;
+    ui.onClick('BTN_FULL', () => {
+        if (closing || disconnecting || !state.frame || !video.ready()) return;
+        dlnaFull = dlnaVideo(state);
+        controlsUntil = 0;
+    });
     ctx.display.onPresentationInput = () => {
+        dlnaFull = false;
         controlsUntil = Date.now() + 8000;
         ctx.display.setPresentation(false);
     };
@@ -34,6 +43,7 @@ mgu.run({ async start(ctx) {
         if (next.mode === 'waiting' && next.returnMode === 'mirror' &&
             (state.mode !== 'waiting' || state.returnMode !== 'mirror')) mirrorResumeUntil = Date.now() + 5000;
         if (isAudio(next) || next.returnMode !== 'mirror' || next.frame) mirrorResumeUntil = 0;
+        if (!dlnaVideo(next)) dlnaFull = false;
         state = next;
         artwork.update(isAudio(state) && state.music && state.music.artwork, state.music && state.music.epoch);
         if (!state.frame || isAudio(state)) video.detach();
@@ -88,6 +98,7 @@ mgu.run({ async start(ctx) {
     ui.onVisible((name, on) => {
         if (name !== 'MAIN') return;
         if (on) closing = false;
+        else dlnaFull = false;
         log.info('AirPlay view: ' + (on ? 'visible' : 'hidden'));
     });
     if (ui.onFocus) ui.onFocus((name, on) => {
@@ -105,10 +116,13 @@ mgu.run({ async start(ctx) {
         const transitioning = !isAudio(state) && (state.phase === 'loading' ||
             (state.mode === 'waiting' && state.returnMode === 'mirror' && !!state.pin && !state.error &&
                 !state.playlistPending && Date.now() < mirrorResumeUntil));
-        const fullscreen = !isAudio(state) && (!!state.frame || transitioning) && Date.now() >= controlsUntil && video.ready();
+        const fullscreen = (!dlnaVideo(state) || dlnaFull) && !isAudio(state) && (!!state.frame || transitioning) && Date.now() >= controlsUntil && video.ready();
         ctx.display.setPresentation(fullscreen);
         const body = ctx.display.contentSize && ctx.display.contentSize();
         const size = fullscreen ? ctx.display.gpu.screen : body || { w: 1600, h: 520 };
+        const marker = [state.mode, state.phase, fullscreen ? 'full' : 'body',
+            size.w, size.h, state.frame && state.frame.width, state.frame && state.frame.height].join('/');
+        if (marker !== lastDisplay) { lastDisplay = marker; log.info('Video layout ' + marker); }
         receiver.setVideoViewport(size.w, size.h);
         // OP19 preserves aspect. Wait for the complete frame rescaled to the
         // current canvas instead of displaying the previous layout's bars.
