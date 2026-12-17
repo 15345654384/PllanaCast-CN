@@ -1,4 +1,8 @@
-# PllanaCast CN 0.6.6
+# PllanaCast CN 0.6.7 比例对照构建
+
+此分支用于 0.6.6 锁屏试验后的单独对照。测试包由 GitHub Actions 构建，不更新商店目录。仅更改视频缩放，按片源显示宽高比适配可见区域、补黑边。未实车验证。锁屏恢复行为和车机显示控制与 0.6.6 一致。
+
+## 商店测试基线 0.6.6
 
 BMW iDrive 7 MGU 测试版，基于 [pllanaio/bmw-airplay v0.6.3](https://github.com/pllanaio/bmw-airplay/tree/v0.6.3)。保留 Leon Pllana IT-Solutions 的版权和 GPL-3.0-or-later 许可。非官方版本。
 

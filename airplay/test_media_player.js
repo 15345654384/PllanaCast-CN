@@ -142,6 +142,12 @@ async function native(runtime) {
         assert(player.state.position >= resumeAt && player.state.position < resumeAt + 2, 'resume position');
         assert.strictEqual(renderer.transport.state, 'PLAYING');
         console.log('DLNA controller idle, injected network error, real native resume', resumeAt, '->', player.state.position);
+        const bytes = fs.readFileSync(player.state.file);
+        const w = bytes.readUInt32LE(8), h = bytes.readUInt32LE(12);
+        const row = 64 + bytes.readUInt32LE(20) * w * h * 3 / 2 + w * Math.floor(h / 2);
+        const border = Math.floor((w - h * 16 / 9) / 2);
+        assert(border > 20 && bytes[row + border - 10] <= 18 && bytes[row + w - border + 10] <= 18);
+        assert(bytes.slice(row + border + 10, row + w - border - 10).some(y => y > 80));
         assert.strictEqual(await soap('Seek', { Unit: 'REL_TIME', Target: '0:00:05' }), 200);
         await until(() => player.state.position >= 5, 5000, 'UPnP seek');
         assert.strictEqual(await soap('Stop', {}), 200);
