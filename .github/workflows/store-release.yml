@@ -1,175 +1,68 @@
-name: Store release (runtime + app)
-
-# Build on push. Publish only from a manually dispatched main build.
+name: Publish verified 0.6.6 Store artifacts
 on:
-  push:
-    branches: [main, pllanacast-cn, 'claude/**', 'codex/**']
   workflow_dispatch:
     inputs:
       publish:
-        description: '验证通过后发布双包和商店目录'
+        description: Publish validated build 50039916529 to the Store
         type: boolean
         default: false
-
 permissions:
   contents: read
-
 concurrency:
-  group: store-release-${{ github.ref }}
+  group: store-release-verified-066
   cancel-in-progress: false
-
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    container: debian:12
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    steps:
-      - name: Install build dependencies
-        run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git python3 nodejs build-essential cmake ninja-build pkg-config ffmpeg \
-            libssl-dev libplist-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
-            gstreamer1.0-libav gstreamer1.0-alsa gstreamer1.0-x libsoup-3.0-0 glib-networking file \
-            libegl1-mesa-dev libgles2-mesa-dev libwayland-dev libwayland-bin libgl1-mesa-dri iproute2 util-linux iw
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Read versions
-        id: version
-        run: |
-          app=$(python3 -c "import json;print(json.load(open('apps/pllana_airplay/app.json'))['version'])")
-          pkg=$(python3 -c "import json;print(json.load(open('package.json'))['version'])")
-          test "$app" = "$pkg"
-          echo "version=$app" >> "$GITHUB_OUTPUT"
-      - name: Fetch pinned upstream sources
-        run: |
-          mkdir -p .local/airplay
-          git clone https://github.com/FDH2/UxPlay .local/airplay/UxPlay
-          git -C .local/airplay/UxPlay checkout --detach df67c212a433cf6dda3676dd40c097900d24e645
-          git clone https://github.com/apple-oss-distributions/mDNSResponder .local/airplay/mDNSResponder
-          git -C .local/airplay/mDNSResponder checkout --detach 67390998bac34f1e203b0ad7fea72f7e2063066e
-      - name: Build native runtime
-        run: python3 airplay/tools/build_runtime.py
-      - name: Check the private runtime starts
-        run: |
-          R=.build/airplay/runtime
-          "$R/lib/ld-linux-x86-64.so.2" --library-path "$R/lib" --list "$R/bin/uxplay" > /dev/null
-          "$R/lib/ld-linux-x86-64.so.2" --library-path "$R/lib" --list "$R/bin/mgu-dacp-resolve" > /dev/null
-          "$R/lib/ld-linux-x86-64.so.2" --library-path "$R/lib" --list "$R/bin/mgu-media-player" > /dev/null
-          "$R/lib/ld-linux-x86-64.so.2" --library-path "$R/lib" "$R/bin/iw" --version
-          ! readelf -d "$R/bin/mgu-dacp-resolve" | grep -q 'Shared library: \[/'
-          "$R/lib/ld-linux-x86-64.so.2" --library-path "$R/lib" "$R/bin/uxplay" -h > uxplay-help.txt 2>&1 || true
-          grep -q -- '-hls' uxplay-help.txt
-          GST_PLUGIN_SYSTEM_PATH_1_0= GST_PLUGIN_PATH_1_0="$R/plugins" GST_REGISTRY="$PWD/registry.bin" \
-            "$R/lib/ld-linux-x86-64.so.2" --library-path "$R/lib" "$R/bin/gst-launch-1.0" -q \
-            fakesrc num-buffers=0 ! queue max-size-buffers=3 max-size-bytes=0 max-size-time=0 ! \
-            video/x-raw ! \
-            videoconvertscale add-borders=false n-threads=2 dither=none method=bilinear ! \
-            video/x-raw,format=I420,width=1920,height=504,pixel-aspect-ratio=1/1 ! fakesink
-          # The HLS output filter (mgu_hls_output.h) must find these bundled elements.
-          GST_PLUGIN_SYSTEM_PATH_1_0= GST_PLUGIN_PATH_1_0="$R/plugins" GST_REGISTRY="$PWD/registry.bin" \
-            "$R/lib/ld-linux-x86-64.so.2" --library-path "$R/lib" "$R/bin/gst-launch-1.0" -q \
-            audiotestsrc num-buffers=10 ! audioconvert ! audioresample ! fakesink
-      - name: Native tests
-        run: |
-          flags=$(pkg-config --cflags --libs gstreamer-video-1.0 gstreamer-app-1.0)
-          gcc -O2 -Wall airplay/native/test_video_sink.c -o test_video_sink $flags
-          GST_PLUGIN_PATH=.build/airplay/runtime/plugins ./test_video_sink
-          sh airplay/tools/test_lifecycle.sh
-          python3 airplay/tools/test_hls.py --stretch
-          python3 airplay/test_mdns_route.py --binary .build/airplay/runtime/bin/mgu-airplay-mdns-route --cli-only
-      - name: JavaScript and Store contract tests
-        run: |
-          node airplay/test_audio_route.js && node airplay/test_backend.js && node airplay/test_receiver.js
-          node airplay/test_receiver_disconnect.js
-          node airplay/test_frontend_lifecycle.js && node airplay/test_video_bridge.js && node airplay/test_logo_bridge.js
-          node airplay/test_backend_client.js && node airplay/test_diagnose.js && node airplay/test_network.js && node airplay/test_resolver.js
-          node airplay/test_audio_metadata.js && node airplay/test_music_artwork_bridge.js && node airplay/test_music_view.js
-          node airplay/test_music_controls.js
-          node airplay/test_bmw_media.js && node airplay/test_carplay_focus.js
-          node airplay/test_dlna.js && node airplay/test_p2p_probe.js
-          MGU_PLAYER_TEST_RUNTIME=$PWD/.build/airplay/runtime node airplay/test_media_player.js
-          MGU_PLAYER_TEST_RUNTIME=$PWD/.build/airplay/runtime node airplay/test_dlna_interruption.js
-          MGU_PLAYER_TEST_RUNTIME=$PWD/.build/airplay/runtime node airplay/test_cast_receiver.js
-          python3 test/test_store_contract.py
-      - name: Package runtime tool and app
-        run: |
-          useradd -m builder
-          chown -R builder .
-          su builder -c "python3 airplay/tools/package_runtime.py --version ${{ steps.version.outputs.version }} --out dist"
-          su builder -c "mkdir -p dist/app && MGU_OUT=\$PWD/dist/app python3 tools/build_store.py --app pllana_airplay --version ${{ steps.version.outputs.version }} --source apps/pllana_airplay --release-package"
-          mv dist/app/*.tgz dist/
-          python3 tools/make_catalog.py --dist dist --app-version ${{ steps.version.outputs.version }} \
-            --runtime-version ${{ steps.version.outputs.version }} --tag v${{ steps.version.outputs.version }}
-          (cd dist && sha256sum *.tgz catalog.json > SHA256SUMS && cat SHA256SUMS)
-      - name: Check package contents
-        # Check the original controls and rasterized glyphs on the packaged app.
-        run: |
-          python3 test/check_cn.py dist/pllana_airplay@*.tgz
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/launch.js'
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'units/pllana-airplay-receiver.service'
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/activate.js'
-          tar -xzOf dist/pllana-airplay-receiver@*.tgz component.json | python3 -c "import json,sys;c=json.load(sys.stdin);assert c['id']=='pllana-airplay-receiver' and c['activate']==['node','activate.js'],c"
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/runtime/bin/uxplay'
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/runtime/bin/mgu-airplay-mdns-route'
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/runtime/bin/mgu-media-player'
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/runtime/bin/iw'
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/runtime/bin/mgu-cast-receiver'
-          tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/p2p_probe.js'
-          ! tar -tzf dist/pllana_airplay@*.tgz | grep -q '^node_modules/oap-sdk/'
-          tar -xzOf dist/pllana_airplay@*.tgz package.json | python3 -c "import json,sys;p=json.load(sys.stdin);assert p['mguInternet'] is True and p['mguHmi']==['ID7'],p"
-      - name: Check out pinned Store validator
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          repository: robertnisipeanu/mgu-store
-          ref: 8cfae23db27e51d86f84e65b13ce0592668d8df9
-          path: .store
-          persist-credentials: false
-      - name: Validate packages with the Store deploy tool
-        run: node test/store_package_check.js .store dist/pllana_airplay@${{ steps.version.outputs.version }}.tgz dist/pllana-airplay-receiver@${{ steps.version.outputs.version }}.tgz
-      - name: Check actual renderer fills video viewports without cropping
-        run: |
-          mkdir -p .build/airplay/composite-app
-          tar -xzf "dist/pllana_airplay@${{ steps.version.outputs.version }}.tgz" -C .build/airplay/composite-app
-          python3 airplay/tools/test_video_composite.py --store-root .store --app-root .build/airplay/composite-app/javascript
-      - uses: actions/upload-artifact@v4
-        with:
-          name: store-packages
-          path: |
-            dist/*.tgz
-            dist/catalog.json
-            dist/SHA256SUMS
-          if-no-files-found: error
-
-
-  publish:
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.repository == '15345654384/PllanaCast-CN'
+  promote:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.repository == '15345654384/PllanaCast-CN' && github.ref == 'refs/heads/release/verified-066'
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.build.outputs.version }}
-      GH_REPO: ${{ github.repository }}
+      GH_REPO: 15345654384/PllanaCast-CN
+      SOURCE_SHA: a6538f6ff969a148f84eeee586b60a5438f11d05
     steps:
+      - name: Confirm tested branch and target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/50039916529" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .conclusion == "success" and .event == "push" and .head_branch == "codex/dlna-066"'
+          gh api "repos/$GH_REPO/git/ref/heads/main" | jq -e --arg sha "$SOURCE_SHA" '.object.sha == $sha'
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: 50039916529
           name: store-packages
           path: dist
-      - name: Publish checked packages and switch catalog last
+      - name: Match the independently recorded digests
         working-directory: dist
         run: |
           set -euo pipefail
-          sha256sum -c SHA256SUMS
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "PllanaCast CN $VERSION 测试版" \
-            --notes "优先排查 iPhone 夸克 DLNA 锁屏中断。可跳转的点播视频如遇临时断流或长时间无进度，会尝试从断点恢复。保留手机暂停与停止。沿用原版德文菜单和缩放。请同时更新接收器和应用，选择 Verbinden 连接。尚未实车验证，请停车测试。安装和回滚见 CN.md。基于 pllanaio/bmw-airplay v0.6.3，GPL-3.0-or-later。" \
-            *.tgz SHA256SUMS catalog.json
-          if ! gh release view catalog >/dev/null 2>&1; then
-            gh release create catalog --target "$GITHUB_SHA" --latest=false --title "PllanaCast CN 商店目录" --notes "MGU Store 源 $GH_REPO，选择 Releases。"
-          fi
+          cat > ../expected <<'SUMS'
+          c90a0546eb211aba39c72f258c94a31ef20feb0b6062186dd3a1cbd40ccaac34  pllana-airplay-receiver@0.6.6.tgz
+          2e237762099cd6645ebcdef2eef2cb13c4de31a6ed4dadde667a292ab66650ac  pllana_airplay@0.6.6.tgz
+          155464e43e67823dbfece5710c103d5456e3289efacb44fb9856506346c3df6d  catalog.json
+          SUMS
+          cmp SHA256SUMS ../expected
+          sha256sum -c ../expected
+      - name: Release the tested commit and verify downloads before catalog update
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > ../notes.md <<'NOTES'
+          BMW iDrive 7 MGU 实车测试版。苹果夸克锁屏和此前返回宝马菜单的现象仍待实车验证。
+
+          - 请在停车后更新 **PllanaCast CN 接收器** 和 **PllanaCast CN**，两项均为 0.6.6。若分开安装，先接收器，再应用。打开应用选 **Verbinden**，再从手机夸克投屏至 **PllanaCast for BMW**。
+          - 沿用上游 v0.6.3 德文菜单、全屏、缩放和启动缓冲。本版本可能仍有画面拉伸。
+          - 播放器对已开始播放且支持跳转的点播视频记录断点。网络读取失败或持续 15 秒无进度时，最多尝试 3 次恢复。手动暂停、停止、切换视频和跳转取消恢复。手机端长期停止供片或明确发出暂停指令时，无法保证锁屏续播。
+          - 本机回环测试包含控制端静默、HTTP 停供和断点恢复。未在实车或苹果夸克上验收。
+
+          [安装、卸载和回滚](https://github.com/15345654384/PllanaCast-CN/blob/v0.6.6/CN.md) · [测试记录](https://github.com/15345654384/PllanaCast-CN/blob/v0.6.6/CN_PROGRESS.md) · [原版](https://github.com/pllanaio/bmw-airplay/tree/v0.6.3) · GPL-3.0-or-later
+          NOTES
+          gh release create v0.6.6 --target "$SOURCE_SHA" --title "PllanaCast CN 0.6.6 · DLNA 续播测试版" --notes-file ../notes.md pllana_airplay@0.6.6.tgz pllana-airplay-receiver@0.6.6.tgz SHA256SUMS catalog.json
+          gh release download v0.6.6 --dir ../verify
+          (cd ../verify && cmp SHA256SUMS ../expected && sha256sum -c ../expected)
           gh release upload catalog catalog.json --clobber
