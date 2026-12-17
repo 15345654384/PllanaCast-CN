@@ -85,10 +85,13 @@ static void mgu_hls_output(GstElement *player) {
     gst_object_ref_sink(audio);
     g_object_set(player, "audio-sink", audio, NULL);
     gst_object_unref(audio);
-    /* Fit negotiated source DAR into the live square-pixel viewport. */
+    /* OP19 itself always contains its input. Match the actual UI viewport's
+       aspect here so the final renderer fills both axes with the whole source.
+       Fixed square pixels plus add-borders=false stretch independently, with
+       no crop or receiver-added letterbox. The private file follows UI resize. */
     GstElement *filter = gst_parse_bin_from_description(
         "queue name=mgu-hls-viewport-input max-size-buffers=3 max-size-bytes=0 max-size-time=0 leaky=no ! video/x-raw ! "
-        "videoconvertscale add-borders=true n-threads=2 dither=none method=bilinear ! "
+        "videoconvertscale add-borders=false n-threads=2 dither=none method=bilinear ! "
         "capsfilter name=mgu-hls-viewport-output caps-change-mode=delayed",
         TRUE, &error);
     if (error || !filter) g_error("MGU HLS video filter could not be created");

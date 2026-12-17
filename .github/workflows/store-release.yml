@@ -93,6 +93,7 @@ jobs:
           node airplay/test_bmw_media.js && node airplay/test_carplay_focus.js
           node airplay/test_dlna.js && node airplay/test_p2p_probe.js
           MGU_PLAYER_TEST_RUNTIME=$PWD/.build/airplay/runtime node airplay/test_media_player.js
+          MGU_PLAYER_TEST_RUNTIME=$PWD/.build/airplay/runtime node airplay/test_dlna_interruption.js
           MGU_PLAYER_TEST_RUNTIME=$PWD/.build/airplay/runtime node airplay/test_cast_receiver.js
           python3 test/test_store_contract.py
       - name: Package runtime tool and app
@@ -106,7 +107,7 @@ jobs:
             --runtime-version ${{ steps.version.outputs.version }} --tag v${{ steps.version.outputs.version }}
           (cd dist && sha256sum *.tgz catalog.json > SHA256SUMS && cat SHA256SUMS)
       - name: Check package contents
-        # Chinese labels and rasterized glyphs are tested on the packaged artifact.
+        # Check the original controls and rasterized glyphs on the packaged app.
         run: |
           python3 test/check_cn.py dist/pllana_airplay@*.tgz
           tar -tzf dist/pllana-airplay-receiver@*.tgz | grep -qx 'files/launch.js'
@@ -166,7 +167,7 @@ jobs:
           set -euo pipefail
           sha256sum -c SHA256SUMS
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "PllanaCast CN $VERSION 测试版" \
-            --notes "基于 pllanaio/bmw-airplay v0.6.3，GPL-3.0-or-later。实车安装及苹果夸克锁屏续播待验证。请先备份原版，仅停车测试。见 CN.md。" \
+            --notes "优先排查 iPhone 夸克 DLNA 锁屏中断。可跳转的点播视频如遇临时断流或长时间无进度，会尝试从断点恢复。保留手机暂停与停止。沿用原版德文菜单和缩放。请同时更新接收器和应用，选择 Verbinden 连接。尚未实车验证，请停车测试。安装和回滚见 CN.md。基于 pllanaio/bmw-airplay v0.6.3，GPL-3.0-or-later。" \
             *.tgz SHA256SUMS catalog.json
           if ! gh release view catalog >/dev/null 2>&1; then
             gh release create catalog --target "$GITHUB_SHA" --latest=false --title "PllanaCast CN 商店目录" --notes "MGU Store 源 $GH_REPO，选择 Releases。"

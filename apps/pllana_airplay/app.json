@@ -1,8 +1,8 @@
 {
   "id": "pllana_airplay",
   "title": "PllanaCast CN",
-  "description": "宝马无线投屏 · 基于 Leon Pllana IT-Solutions 原作",
-  "version": "0.6.4",
+  "description": "PllanaCast for BMW von Leon Pllana IT-Solutions · pllana.io",
+  "version": "0.6.6",
   "vendor": "Leon Pllana IT-Solutions",
   "loggingId": "OAA1",
   "maxDiskUsage": 67108864,
@@ -16,7 +16,7 @@
   },
   "screens": [{
     "name": "MAIN", "kind": "canvas", "title": "PllanaCast CN", "bar": true, "borderless": true,
-    "buttons": [["BTN_START", "连接"], ["BTN_END_VIDEO", "结束视频"], ["BTN_MIRROR", "返回镜像"], ["BTN_STOP", "断开"], ["BTN_CLOSE", "关闭"]]
+    "buttons": [["BTN_START", "Verbinden"], ["BTN_END_VIDEO", "Video beenden"], ["BTN_MIRROR", "Zur Spiegelung"], ["BTN_STOP", "Trennen"], ["BTN_CLOSE", "Schließen"]]
   }],
   "settings": [],
   "config": {}

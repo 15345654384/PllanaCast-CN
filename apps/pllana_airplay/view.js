@@ -56,16 +56,16 @@ function drawMusic(c, state, artwork, onControl) {
         c.line(221, 186, 221, 279, 5, COLORS.blue);
         c.circle(155, 297, 16, COLORS.blue); c.circle(205, 284, 16, COLORS.blue);
     }
-    text(c, fit(c, music.title || '音乐', 45, 1158, 46), 394, 171, 45, COLORS.ink, { literal: true });
-    text(c, fit(c, music.artist || (state.connected ? '请在 iPhone 上选择音乐' : state.pin ? '请在 iPhone 上选择 AirPlay 音频' : '请按下方的“连接”'), 29, 1155, 67), 397, 224, 29, COLORS.muted, { literal: true });
-    text(c, fit(c, music.album || (state.connected ? 'AirPlay 音频已连接' : state.pin && !music.title ? '配对码 ' + state.pin : ''), 25, 1155, 76), 397, 266, 25, COLORS.muted, { literal: true });
-    musicButton(c, 394, 152, '上一首', 'previous', controls.previous, false, onControl);
-    musicButton(c, 560, 194, music.playbackState === 'playing' ? '暂停' : music.playbackState === 'paused' || music.playbackState === 'stopped' ? '播放' : '播放 / 暂停', 'playPause', controls.playPause, false, onControl);
-    musicButton(c, 768, 152, '下一首', 'next', controls.next, false, onControl);
-    musicButton(c, 934, 272, '随机播放' + (music.shuffle === 0 ? ' 关' : music.shuffle === 1 ? ' 开' : ''), 'shuffle', controls.shuffle, music.shuffle === 1, onControl);
-    musicButton(c, 1220, 332, '循环播放' + (music.repeat === 0 ? ' 关' : music.repeat === 1 ? ' 单曲' : music.repeat === 2 ? ' 全部' : ''), 'repeat', controls.repeat, music.repeat > 0, onControl);
+    text(c, fit(c, music.title || 'Deine Musik.', 45, 1158, 46), 394, 171, 45, COLORS.ink, { literal: true });
+    text(c, fit(c, music.artist || (state.connected ? 'Musik am iPhone auswählen' : state.pin ? 'AirPlay-Audio am iPhone wählen' : 'Unten „Verbinden“ drücken.'), 29, 1155, 67), 397, 224, 29, COLORS.muted, { literal: true });
+    text(c, fit(c, music.album || (state.connected ? 'AirPlay-Audio verbunden' : state.pin && !music.title ? 'PllanaCast for BMW · Code ' + state.pin : ''), 25, 1155, 76), 397, 266, 25, COLORS.muted, { literal: true });
+    musicButton(c, 394, 152, 'Zurück', 'previous', controls.previous, false, onControl);
+    musicButton(c, 560, 194, music.playbackState === 'playing' ? 'Pause' : music.playbackState === 'paused' || music.playbackState === 'stopped' ? 'Abspielen' : 'Play / Pause', 'playPause', controls.playPause, false, onControl);
+    musicButton(c, 768, 152, 'Weiter', 'next', controls.next, false, onControl);
+    musicButton(c, 934, 272, 'Shuffle' + (music.shuffle === 0 ? ': aus' : music.shuffle === 1 ? ': an' : ''), 'shuffle', controls.shuffle, music.shuffle === 1, onControl);
+    musicButton(c, 1220, 332, 'Repeat' + (music.repeat === 0 ? ': aus' : music.repeat === 1 ? ': ein Titel' : music.repeat === 2 ? ': alle' : ''), 'repeat', controls.repeat, music.repeat > 0, onControl);
     const available = Object.keys(controls).filter(key => controls[key]).length;
-    text(c, state.sender === 'android' ? '手机播放，宝马扬声器输出' : available === 5 ? 'iPhone 播放，宝马扬声器输出' : available ? '更多功能请在 iPhone 上操作' : '请在 iPhone 上播放并允许远程控制', 397, 437, 23, COLORS.muted);
+    text(c, state.sender === 'android' ? 'Wiedergabe über dein Android-Handy. Ton über deinen BMW.' : available === 5 ? 'Wiedergabe über dein iPhone. Ton über deinen BMW.' : available ? 'Weitere Funktionen kannst du am iPhone steuern.' : 'Wiedergabe am iPhone starten. Steuerung wird vom Sender freigegeben.', 397, 437, 23, COLORS.muted);
 }
 function drawHome(c, state, notice, logo, artwork, onControl) {
     const original = c, sy = Math.min(1, (c.h || 520) / 520);
@@ -95,35 +95,35 @@ function drawHome(c, state, notice, logo, artwork, onControl) {
     c.gradientRect(0, 0, 1600, 520, [[0, '#111d2c'], [0.68, COLORS.bg], [1, '#0b141d']]);
     if (logo) logo.draw(c, 38, 18, 64, 64);
     else c.image(LOGO, 38, 18, 64, 64);
-    text(c, 'PllanaCast CN', 119, 58, 24, COLORS.blue, { spacing: 1 });
+    text(c, 'PllanaCast for BMW', 119, 58, 24, COLORS.blue, { spacing: 1 });
     const audioOnly = state.mode === 'audio' || state.profile === 'audio', audioPlaying = state.phase === 'audio';
     const waiting = state.phase === 'waiting', loading = state.phase === 'loading';
     const busy = state.phase === 'starting' || state.phase === 'stopping' || state.phase === 'recovering' || loading;
     const connected = state.connected === true, android = state.sender === 'android';
-    const status = state.phase === 'stopping' ? '正在断开…' : connected ? (android ? '手机已连接' : 'iPhone 已连接') : state.phase === 'error' ? '请检查连接' : busy ? '请稍候…' : waiting ? '等待投屏' : '未连接';
+    const status = state.phase === 'stopping' ? 'Wird getrennt …' : connected ? (android ? 'Mit Android verbunden' : 'Mit iPhone verbunden') : state.phase === 'error' ? 'Verbindung prüfen' : busy ? 'Einen Moment …' : waiting ? 'Empfang bereit' : 'Nicht verbunden';
     c.roundRect(1274, 28, 278, 44, 22, COLORS.card);
     c.circle(1298, 50, 5, connected ? COLORS.mint : state.phase === 'error' ? '#ffb178' : COLORS.muted);
     text(c, status, 1316, 58, 22, connected ? COLORS.mint : COLORS.muted);
 
     if (audioOnly) drawMusic(c, state, artwork, onControl);
     else {
-    text(c, '手机投屏', 48, 156, 62, COLORS.ink);
-    text(c, '畅享车载影音', 48, 226, 62, COLORS.ink);
-    text(c, '支持 AirPlay 和 DLNA 投屏', 51, 280, 28, COLORS.muted);
-    modeCard(c, 48, '屏幕与视频', '屏幕镜像 / 视频投屏', 'phone');
-    modeCard(c, 540, '聆听音乐', 'Spotify 或 YouTube Music', 'audio');
+    text(c, 'Dein Handy.', 48, 156, 62, COLORS.ink);
+    text(c, 'Dein BMW.', 48, 226, 62, COLORS.ink);
+    text(c, 'iPhone über AirPlay. Android über DLNA.', 51, 280, 28, COLORS.muted);
+    modeCard(c, 48, 'Bildschirm & Videos', 'Bildschirmsynchronisierung / AirPlay', 'phone');
+    modeCard(c, 540, 'Musik hören', 'Spotify oder YouTube Music', 'audio');
 
     c.card(1054, 100, 498, 341, 26, [[0, '#1b2e43'], [1, '#101b29']]);
     c.strokeRoundRect(1054, 100, 498, 341, 26, 1, '#30475e');
-    text(c, connected ? (android ? '手机已连接' : 'iPhone 已连接') : state.pin ? 'PllanaCast CN' : '准备连接', 1084, 151, 29, COLORS.ink);
+    text(c, connected ? (android ? 'Dein Android ist verbunden.' : 'Dein iPhone ist verbunden.') : state.pin ? 'PllanaCast for BMW' : 'Bereit, wenn du es bist.', 1084, 151, 29, COLORS.ink);
     if (connected) {
-        const media = state.mode === 'hls' ? (loading ? '正在加载视频…' : '视频播放中') : state.mode === 'mirror' && state.frame ? '屏幕镜像中' : '等待音乐或视频';
+        const media = state.mode === 'hls' ? (loading ? 'Video wird geladen …' : 'Video läuft') : state.mode === 'mirror' && state.frame ? 'Bildschirmspiegelung aktiv' : 'Wartet auf Musik oder Video';
         text(c, media, 1084, 194, 25, COLORS.mint);
         airplay(c, 1258, 225, 90, COLORS.mint);
-        text(c, android ? '正在播放手机内容' : 'AirPlay 已连接', 1303, 356, 25, COLORS.ink, { align: 'center' });
-        text(c, android ? '请在手机上控制或结束播放' : '请在 iPhone 上播放音乐或视频', 1303, 395, 22, COLORS.muted, { align: 'center' });
+        text(c, android ? 'Wiedergabe vom Android-Handy.' : 'AirPlay bleibt verbunden.', 1303, 356, 25, COLORS.ink, { align: 'center' });
+        text(c, android ? 'Am Handy steuern oder beenden.' : 'Musik oder Video am iPhone starten.', 1303, 395, 22, COLORS.muted, { align: 'center' });
     } else if (state.pin) {
-        text(c, audioOnly ? '在 iPhone 上选择音频输出' : '选择接收器并输入配对码', 1084, 192, 23, COLORS.muted);
+        text(c, audioOnly ? 'Am iPhone als Audioausgabe wählen' : 'Am iPhone wählen und Code eingeben', 1084, 192, 23, COLORS.muted);
         const code = String(state.pin);
         const gap = 10, cell = Math.min(62, (438 - (code.length - 1) * gap) / code.length);
         const left = 1303 - (code.length * cell + (code.length - 1) * gap) / 2;
@@ -131,29 +131,26 @@ function drawHome(c, state, notice, logo, artwork, onControl) {
             c.roundRect(left + i * (cell + gap), 222, cell, 84, 12, '#080f19');
             text(c, code[i], left + i * (cell + gap) + cell / 2, 283, 50, '#ffffff', { align: 'center', literal: true });
         }
-        text(c, '连接宝马热点或同一无线网络', 1084, 356, 23, COLORS.muted);
-        text(c, state.directVideo === false ? '无外网，继续使用镜像' : '安卓应用请选择接收器并输入配对码', 1084, 395, 23, COLORS.muted);
+        text(c, 'BMW-WLAN oder gemeinsames WLAN.', 1084, 356, 23, COLORS.muted);
+        text(c, state.directVideo === false ? 'Ohne Uplink: Video bleibt gespiegelt.' : 'Android: „PllanaCast for BMW“ + Code', 1084, 395, 23, COLORS.muted);
     } else {
         airplay(c, 1258, 201, 90, COLORS.blue);
-        text(c, busy ? '正在准备连接' : '请按下方的“连接”', 1303, 337, 25, COLORS.ink, { align: 'center' });
-        text(c, '请在 iPhone 上选择同一接收器', 1303, 389, 22, COLORS.muted, { align: 'center' });
+        text(c, busy ? 'Verbindung wird vorbereitet.' : 'Unten „Verbinden“ drücken.', 1303, 337, 25, COLORS.ink, { align: 'center' });
+        text(c, 'Am iPhone denselben Empfänger wählen.', 1303, 389, 22, COLORS.muted, { align: 'center' });
     }
     }
-    const errors = { runtime_missing: '未安装接收器', discovery_failed: '设备发现服务不可用',
-        audio_not_configured: '未配置音频输出', backend_operation_failed: '接收服务操作失败，请重试',
-        invalid_profile: '接收模式无效', invalid_video_viewport: '显示区域无效',
-        launch_failed: '接收器启动失败', receiver_stop_failed: '无法停止接收器，请重试',
-        media_unsupported: '接收器不支持此视频格式',
-        media_failed: '视频加载失败，可重新投屏',
-        receiver_failed: '连接已结束，请重新连接', backend_unavailable: '正在连接接收服务…',
-        disconnect_failed: 'AirPlay 未完全断开，请再次选择“断开”',
-        video_viewport_failed: '视频区域调整失败，请重新连接',
-        receiver_recovering: '正在自动恢复接收服务…',
-        music_control_failed: '音乐控制不可用，请在 iPhone 上操作' };
-    const controlErrors = { music_control_failed: '音乐控制不可用，请在 iPhone 上操作',
-        music_control_busy: '音乐控制繁忙，请稍候', music_control_stale: '正在更新音乐连接' };
+    const errors = { runtime_missing: 'Empfangssoftware fehlt.', discovery_failed: 'Geräteerkennung nicht erreichbar.',
+        media_unsupported: 'Dieses Video kann der Empfänger nicht abspielen.',
+        media_failed: 'Video konnte nicht geladen werden. Empfang bleibt bereit.',
+        receiver_failed: 'Verbindung beendet. Bitte erneut verbinden.', backend_unavailable: 'Empfangsdienst wird verbunden …',
+        disconnect_failed: 'AirPlay konnte nicht vollständig getrennt werden. Erneut „Trennen“ wählen.',
+        video_viewport_failed: 'Videoausgabe konnte nicht angepasst werden. Erneut „Verbinden“ wählen.',
+        receiver_recovering: 'Empfang wird automatisch wiederhergestellt …',
+        music_control_failed: 'Musiksteuerung nicht erreichbar. Am iPhone weiter steuern.' };
+    const controlErrors = { music_control_failed: 'Musiksteuerung nicht erreichbar. Am iPhone weiter steuern.',
+        music_control_busy: 'Musiksteuerung beschäftigt. Kurz warten.', music_control_stale: 'Musikverbindung wird aktualisiert.' };
     const controlError = audioOnly && state.music && controlErrors[state.music.controlError];
-    text(c, notice || errors[state.viewportError] || errors[state.error] || (state.error && '接收异常，请重新连接') || controlError || (state.audioError ? '请重新连接以使用宝马扬声器' : !connected && state.p2pText || 'Leon Pllana IT-Solutions'), 50, 490, 24,
+    text(c, notice || errors[state.viewportError] || errors[state.error] || controlError || (state.audioError ? 'Für BMW-Ton erneut „Verbinden“ wählen.' : !connected && state.p2pText || 'Leon Pllana IT-Solutions'), 50, 490, 24,
         notice || state.viewportError || state.error || state.audioError || controlError ? '#ffbc8e' : COLORS.muted);
     text(c, 'pllana.io', 1552, 490, 24, COLORS.blue, { align: 'right' });
 }

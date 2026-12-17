@@ -34,7 +34,11 @@ class VideoBridge {
         this.gpu = null; this.socket = null; this.file = '';
     }
     draw(canvas, x, y, w, h, frame, fit) {
-        // OP19 contains the native frame, including any negotiated black bars.
+        // Native HLS frames are already stretched to 1920x504 without a crop.
+        // OP_VIDEO contains its input: it has no documented stretch flag.
+        // Keep that exact destination for every fit (including old callers),
+        // so a legacy frame or a different viewport keeps all source content.
+        // Never enlarge/clip the video or repurpose OP19's corner-radius word.
         if (!(w > 0 && h > 0) || !frame || !(frame.width > 0 && frame.height > 0)) return;
         canvas._grow(7); const i = canvas.n;
         canvas.u[i] = 19;

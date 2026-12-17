@@ -13,7 +13,7 @@ const { frameHeader, writeVideoViewport, removeVideoViewport, validVideoViewport
 function validUri(uri) {
     return typeof uri === 'string' && uri.length >= 8 && uri.length <= 8192 && /^https?:\/\//i.test(uri) && !/[\x00-\x20\x7f]/.test(uri);
 }
-function idle() { return { state: 'stopped', media: null, position: 0, duration: -1, frame: null, file: '', error: null }; }
+function idle() { return { state: 'stopped', media: null, position: 0, duration: -1, seekable: false, frame: null, file: '', error: null }; }
 
 class MediaPlayer extends EventEmitter {
     constructor(options) {
@@ -109,12 +109,14 @@ class MediaPlayer extends EventEmitter {
         const state = /^MGU_PLAYER state (loading|buffering|playing|paused|stopped|ended)$/.exec(line);
         if (state) {
             const fields = { state: state[1] };
-            if (state[1] === 'loading') Object.assign(fields, { media: null, position: 0, duration: -1, frame: null, error: null });
+            if (state[1] === 'loading') Object.assign(fields, { media: null, position: 0, duration: -1, seekable: false, frame: null, error: null });
             if (state[1] === 'stopped') Object.assign(fields, { media: null, frame: null });
             this.update(fields); return;
         }
         const media = /^MGU_PLAYER media (video|audio)$/.exec(line);
         if (media) { this.update({ media: media[1] }); return; }
+        const seekable = /^MGU_PLAYER seekable ([01])$/.exec(line);
+        if (seekable) { this.state.seekable = seekable[1] === '1'; return; }
         const position = /^MGU_PLAYER position ([0-9]{1,12}) (-1|[0-9]{1,12})$/.exec(line);
         if (position) { this.state.position = Number(position[1]) / 1000; this.state.duration = position[2] === '-1' ? -1 : Number(position[2]) / 1000; this.emit('position'); return; }
         const error = /^MGU_PLAYER error ([a-z_]{1,32})$/.exec(line);
@@ -126,12 +128,14 @@ class MediaPlayer extends EventEmitter {
     }
     // this.video (set before the player starts) selects a video sink; audio
     // URLs play the same way and simply report "media audio".
-    load(uri, start) {
+    load(uri, start, recover) {
         if (!validUri(uri)) return false;
+        if (recover && !(Number.isFinite(start) && start > 0)) return false;
         if (!this.ensure()) return false;
         if (this.viewportFile) try { writeVideoViewport(this.dataDir, this.viewportFile, this.viewport); } catch (e) {}
-        this.update({ state: 'loading', media: null, position: 0, duration: -1, frame: null, error: null });
-        this.send('uri ' + uri);
+        this.update(Object.assign(idle(), { state: 'loading' }));
+        if (recover) return this.send('resume ' + start.toFixed(3) + ' ' + uri);
+        if (!this.send('uri ' + uri)) return false;
         if (start > 0 && isFinite(start)) this.send('start ' + start.toFixed(3));
         return true;
     }

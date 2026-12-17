@@ -16,6 +16,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { validUri } = require('./media_player');
+const { DlnaRecovery } = require('./dlna_recovery');
 
 const SSDP_ADDRESS = '239.255.255.250', SSDP_PORT = 1900, HTTP_PORT = 7103;
 const DEVICE = 'urn:schemas-upnp-org:device:MediaRenderer:1';
@@ -180,7 +181,9 @@ class DlnaRenderer extends EventEmitter {
         this.subscriptions = new Map(); this.eventTimer = null;
         this.transport = { uri: '', metadata: '', nextUri: '', nextMetadata: '', state: 'NO_MEDIA_PRESENT', status: 'OK', want: false, start: 0, info: didl('') };
         this.volume = 100; this.muted = false; this.epoch = 0;
+        this.recovery = new DlnaRecovery(this, this.options.timers);
         if (this.player) {
+            this.player.on('position', () => this.recovery.progress(this.player.state));
             this.player.on('state', state => this.playerState(state));
             this.player.on('diagnostic', code => this.emit('diagnostic', code));
         }
@@ -270,6 +273,7 @@ class DlnaRenderer extends EventEmitter {
         }
     }
     stop() {
+        this.recovery.reset();
         if (!this.running) return Promise.resolve();
         this.running = false;
         clearInterval(this.notifyTimer); this.notifyTimer = null; clearTimeout(this.eventTimer); this.eventTimer = null;
@@ -432,8 +436,10 @@ class DlnaRenderer extends EventEmitter {
         }
         if (action === 'SetAVTransportURI') {
             const uri = String(args.CurrentURI || '').trim(), metadata = String(args.CurrentURIMetaData || '').slice(0, MAX_METADATA);
-            if (!uri) { this.stopPlayback(true); return {}; }
+            if (!uri) { this.emit('diagnostic', 'dlna_remote_clear'); this.stopPlayback(true); return {}; }
             if (!validUri(uri)) throw new SoapError(714, 'Illegal MIME-type');
+            this.recovery.reset();
+            this.lastReported = null;
             // Log only whether the controller also serves the stream.
             const host = /^https?:\/\/([0-9.]+)(?=[:/?#]|$)/i.exec(uri);
             const remote = ipv4(peer || '');
@@ -454,6 +460,7 @@ class DlnaRenderer extends EventEmitter {
         }
         if (action === 'Play') {
             if (!t.uri) throw new SoapError(701, 'Transition not available');
+            if (this.recovery.waiting) return {};
             if (this.player && this.player.child && (this.player.state.state === 'paused' || this.player.state.state === 'playing' ||
                 this.player.state.state === 'buffering' || this.player.state.state === 'loading')) { t.want = true; this.player.play(); }
             else this.load(true);
@@ -462,6 +469,7 @@ class DlnaRenderer extends EventEmitter {
         if (action === 'Pause') {
             if (!t.uri || t.state === 'STOPPED' || t.state === 'NO_MEDIA_PRESENT') throw new SoapError(701, 'Transition not available');
             this.emit('diagnostic', 'dlna_remote_pause');
+            this.recovery.reset();
             t.want = false; if (this.player) this.player.pause();
             t.state = 'PAUSED_PLAYBACK'; this.changed(); return {};
         }
@@ -480,8 +488,9 @@ class DlnaRenderer extends EventEmitter {
         if (action === 'GetTransportInfo') return { CurrentTransportState: t.state, CurrentTransportStatus: t.status, CurrentSpeed: '1' };
         if (action === 'GetPositionInfo') {
             const active = t.state !== 'STOPPED' && t.state !== 'NO_MEDIA_PRESENT';
-            return { Track: t.uri ? 1 : 0, TrackDuration: clock(p.duration), TrackMetaData: t.metadata || 'NOT_IMPLEMENTED', TrackURI: t.uri,
-                RelTime: clock(active ? p.position : 0), AbsTime: clock(active ? p.position : 0), RelCount: 2147483647, AbsCount: 2147483647 };
+            const pos = this.recovery.reloading && this.recovery.point || p;
+            return { Track: t.uri ? 1 : 0, TrackDuration: clock(pos.duration), TrackMetaData: t.metadata || 'NOT_IMPLEMENTED', TrackURI: t.uri,
+                RelTime: clock(active ? pos.position : 0), AbsTime: clock(active ? pos.position : 0), RelCount: 2147483647, AbsCount: 2147483647 };
         }
         if (action === 'GetMediaInfo') return { NrTracks: t.uri ? 1 : 0, MediaDuration: clock(p.duration), CurrentURI: t.uri, CurrentURIMetaData: t.metadata,
             NextURI: t.nextUri, NextURIMetaData: t.nextMetadata, PlayMedium: t.uri ? 'NETWORK' : 'NONE', RecordMedium: 'NOT_IMPLEMENTED', WriteStatus: 'NOT_IMPLEMENTED' };
@@ -491,17 +500,24 @@ class DlnaRenderer extends EventEmitter {
         throw new SoapError(401, 'Invalid Action');
     }
     isImage() { return /imageItem/i.test(this.transport.info.kind) || /\.(jpe?g|png)(\?|$)/i.test(this.transport.uri); }
-    load(play) {
+    load(play, recover) {
         const t = this.transport;
         if (!this.player || !t.uri) return;
+        if (!recover) this.recovery.reset();
         t.want = !!play; t.state = 'TRANSITIONING'; t.status = 'OK';
-        if (!this.player.load(t.uri, t.start)) { t.state = 'STOPPED'; t.status = 'ERROR_OCCURRED'; t.want = false; return; }
+        if (!this.player.load(t.uri, t.start, recover)) {
+            this.recovery.reset();
+            t.state = 'STOPPED'; t.status = 'ERROR_OCCURRED'; t.want = false; return;
+        }
         t.start = 0;
         if (play) this.player.play();
     }
     seek(seconds) {
         const t = this.transport;
         if (!t.uri) throw new SoapError(711, 'Illegal seek target');
+        const pending = this.recovery.waiting;
+        this.recovery.reset();
+        if (pending && t.want) { t.start = seconds; this.load(true); this.changed(); return; }
         if (this.player && this.player.child && this.player.state.state !== 'stopped') this.player.seek(seconds);
         else t.start = seconds;
     }
@@ -513,6 +529,8 @@ class DlnaRenderer extends EventEmitter {
     }
     stopPlayback(clear) {
         const t = this.transport;
+        this.recovery.reset();
+        t.start = 0;
         t.want = false;
         if (this.player) this.player.stop();
         if (clear) Object.assign(t, { uri: '', metadata: '', nextUri: '', nextMetadata: '', info: didl('') });
@@ -521,6 +539,7 @@ class DlnaRenderer extends EventEmitter {
     }
     togglePause() {
         const t = this.transport;
+        this.recovery.reset();
         if (t.state === 'PLAYING' || t.state === 'TRANSITIONING') { t.want = false; if (this.player) this.player.pause(); t.state = 'PAUSED_PLAYBACK'; }
         else if (t.uri) { if (this.player && this.player.child && this.player.state.state === 'paused') { t.want = true; this.player.play(); } else this.load(true); }
         this.changed();
@@ -535,26 +554,21 @@ class DlnaRenderer extends EventEmitter {
             this.lastReported = state.state;
             this.emit('diagnostic', 'dlna_state_' + state.state);
         }
+        if (this.recovery.waiting && !state.error && state.state !== 'ended' && state.state !== 'stopped') return;
         if (state.state === 'playing') { if (t.want) t.state = 'PLAYING'; }
         else if (state.state === 'paused') t.state = t.want ? 'TRANSITIONING' : 'PAUSED_PLAYBACK';
-        else if (state.state === 'loading' || state.state === 'buffering') t.state = 'TRANSITIONING';
+        else if (state.state === 'loading' || state.state === 'buffering') { if (t.want) t.state = 'TRANSITIONING'; }
         else if (state.state === 'ended') {
+            this.recovery.reset();
+            t.start = 0;
             if (t.nextUri) { this.advance(); return; }
             // A photo stays on screen until the phone stops or sends the next one.
             if (this.isImage()) t.state = 'PLAYING';
             else { t.want = false; t.state = 'STOPPED'; }
         } else if (state.state === 'stopped') {
-            // Only retry an interrupted finite stream once per URI assignment.
-            // Never override a remote pause, stop, authorization failure or EOS.
-            if (t.want && state.error === 'player_network_failed' && !this.isImage() &&
-                state.position > 0 && state.duration > state.position + 1 && this.retryEpoch !== this.epoch) {
-                this.retryEpoch = this.epoch;
-                t.start = state.position;
-                this.emit('diagnostic', 'dlna_resume_network');
-                this.load(true);
-                this.changed();
-                return;
-            }
+            if (state.error === 'player_network_failed' && this.recovery.retry('network')) return;
+            this.recovery.reset();
+            t.start = 0;
             if (state.error) { t.status = 'ERROR_OCCURRED'; this.emit('diagnostic', 'dlna_' + state.error); }
             if (t.state !== 'NO_MEDIA_PRESENT') t.state = 'STOPPED';
             t.want = false;

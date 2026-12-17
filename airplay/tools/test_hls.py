@@ -54,7 +54,7 @@ if options.stretch or options.cover:  # old CI flag remains an alias
                  (1280, 252, 'ultrawide'), (960, 252, 'screen')]
 for width, height, name in fixtures:
     # Distinct corners prove no source edge was removed. The asymmetric
-    # gradient checks scaling within the visible picture.
+    # gradient proves independent scaling on both axes rather than a crop.
     luma = ("if(lt(X,W/8)*lt(Y,H/8),40,"
             "if(gte(X,7*W/8)*lt(Y,H/8),88,"
             "if(lt(X,W/8)*gte(Y,7*H/8),160,"

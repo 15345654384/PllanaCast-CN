@@ -210,35 +210,40 @@ int main(int argc, char **argv) {
     const off_t slot = 64 + header[5] * width * height * 3 / 2;
     g_assert_cmpint(pread(fd, luma, frame_bytes, slot), ==, (ssize_t)frame_bytes);
     close(fd);
-    const double scale = MIN((double)width/source_width, (double)height/source_height);
-    const guint dx = (width-source_width*scale+0.5)/2;
-    const guint dy = (height-source_height*scale+0.5)/2;
-    const guint xs[] = {dx+8, width/2, width-dx-9}, ys[] = {dy+8, height/2, height-dy-9};
+    /* Fixtures have four distinct corner patches plus an asymmetric gradient.
+       Check the whole source mapped independently on both axes. A central
+       crop loses the corner patches; contain adds bars; proportional scaling
+       cannot satisfy this matrix for source aspects other than 80:21. */
+    const guint xs[] = {8, width / 2, width - 9}, ys[] = {8, height / 2, height - 9};
     for (guint iy = 0; iy < G_N_ELEMENTS(ys); ++iy) {
         for (guint ix = 0; ix < G_N_ELEMENTS(xs); ++ix) {
-            const double x = (xs[ix] + 0.5 - dx) / (width - 2*dx);
-            const double y = (ys[iy] + 0.5 - dy) / (height - 2*dy);
+            const double x = (xs[ix] + 0.5) / width;
+            const double y = (ys[iy] + 0.5) / height;
             const gint expected = x < 0.125 && y < 0.125 ? 40 :
                 x > 0.875 && y < 0.125 ? 88 :
                 x < 0.125 && y > 0.875 ? 160 :
                 x > 0.875 && y > 0.875 ? 208 : 64 + 72 * x + 40 * y;
             const gint actual = luma[ys[iy] * width + xs[ix]];
             if (ABS(expected - actual) > 6)
-                g_error("%ux%u complete-source contain pixel %u,%u: expected Y=%d, got %d",
+                g_error("%ux%u complete-source stretch pixel %u,%u: expected Y=%d, got %d",
                         source_width, source_height, xs[ix], ys[iy], expected, actual);
         }
     }
-    for (guint y=0; y<height; y++)
-        for (guint x=0; x<width; x++)
-            if (x+3<dx || x>=width-dx+3 || y+3<dy || y>=height-dy+3)
-                g_assert_cmpuint(luma[y*width+x], <=, 18);
+    for (guint x = 0; x < width; ++x) {
+        g_assert_cmpuint(luma[x], >, 30);
+        g_assert_cmpuint(luma[(height - 1) * width + x], >, 30);
+    }
+    for (guint y = 0; y < height; ++y) {
+        g_assert_cmpuint(luma[y * width], >, 30);
+        g_assert_cmpuint(luma[y * width + width - 1], >, 30);
+    }
     retained_frame(header, luma, frame_bytes);
     g_free(luma);
     gst_element_set_state(player, GST_STATE_NULL);
     gst_message_unref(message); gst_object_unref(bus); gst_object_unref(pad);
     gst_object_unref(probe); gst_object_unref(audio); gst_object_unref(player);
     g_assert_cmpint(access(path, F_OK), ==, -1); g_free(path);
-    g_print("HLS %ux%u → %ux%u: viewport-matched I420 contain with all four source corners and black padding, 8-channel 48 kHz S16LE audio, EOS and cleanup passed\n",
+    g_print("HLS %ux%u → %ux%u: viewport-matched I420 stretch with all four source corners and no added bars/crop, 8-channel 48 kHz S16LE audio, EOS and cleanup passed\n",
             source_width, source_height, width, height);
     return 0;
 }

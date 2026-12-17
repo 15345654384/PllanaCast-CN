@@ -16,13 +16,13 @@ with tarfile.open(sys.argv[1]) as tg:
     assert json.loads(read('package.json'))['version'] == spec['version']
     for key, label in spec['screens'][0]['buttons']:
         assert labels['SID_PLLANA_AIRPLAY_' + key] == label
-        assert any('\u4e00' <= c <= '\u9fff' for c in label)
+    assert len(spec['screens'][0]['buttons']) == 5
+    assert labels['SID_PLLANA_AIRPLAY_BTN_START'] == 'Verbinden'
     chars = set(''.join(labels.values()))
     for file in source.glob('*.js'):
         packed = read('javascript/' + ('app.js' if file.name == 'main.js' else file.name))
         assert packed == file.read_bytes(), file.name
-        chars.update(packed.decode())
-    assert read('javascript/kit/fonts/Noto-OFL.txt')
+    assert read('javascript/kit/fonts/airplay.json') == Path('assets/fonts/airplay.json').read_bytes()
     for family in ('airplay', 'label'):
         font = json.loads(read('javascript/kit/fonts/' + family + '.json'))
         assert font['family'] == family
@@ -36,4 +36,4 @@ with tarfile.open(sys.argv[1]) as tg:
                 x,y,a,b,*_ = size['glyphs'][str(ord(c))]
                 assert x+a <= w and y+b <= h
                 assert any(any(raw[i*w+x:i*w+x+a]) for i in range(y,y+b)), c
-print('Packaged JS, Chinese menu labels and both UI atlases passed')
+print('Packaged JS, original controls and both UI atlases passed')

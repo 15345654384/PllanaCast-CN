@@ -7,6 +7,7 @@
  * peer addresses are never printed.
  *
  *   uri <url>          load (paused), report MGU_PLAYER state loading
+ *   resume <seconds> <url>  recover VOD at an exact timestamp or fail closed
  *   start <seconds>    position to apply once the media is prerolled
  *   play | pause       transport
  *   seek <seconds>     flushing seek
@@ -19,6 +20,7 @@
  *   MGU_PLAYER state loading|buffering|playing|paused|stopped|ended
  *   MGU_PLAYER media video|audio
  *   MGU_PLAYER position <ms> <duration ms or -1>
+ *   MGU_PLAYER seekable 0|1
  *   MGU_PLAYER error <code>
  */
 #include <gst/gst.h>
@@ -45,6 +47,7 @@ typedef struct {
     GMainLoop *loop;
     GstElement *player;
     gboolean loaded, want_playing, prerolled, buffering, live, reported_media;
+    gboolean recovering, reported_seekable;
     double start;
     gint64 last_position, last_duration;
     const char *last_state;
@@ -80,12 +83,13 @@ static gboolean valid_uri(const char *uri) {
 static void unload(Player *p) {
     gst_element_set_state(p->player, GST_STATE_NULL);
     p->loaded = p->want_playing = p->prerolled = p->buffering = p->live = p->reported_media = FALSE;
+    p->recovering = p->reported_seekable = FALSE;
     p->start = 0; p->last_position = p->last_duration = -2;
 }
 
 static void apply_target(Player *p) {
     if (!p->loaded) return;
-    GstState target = p->want_playing && !p->buffering ? GST_STATE_PLAYING : GST_STATE_PAUSED;
+    GstState target = p->want_playing && !p->buffering && !p->recovering ? GST_STATE_PLAYING : GST_STATE_PAUSED;
     gst_element_set_state(p->player, target);
 }
 
@@ -100,15 +104,28 @@ static void report_media(Player *p) {
 static void command(Player *p, char *text) {
     char *argument = strchr(text, ' ');
     if (argument) *argument++ = '\0';
-    if (!strcmp(text, "uri") && argument) {
+    if ((!strcmp(text, "uri") || !strcmp(text, "resume")) && argument) {
         unload(p);
+        if (!strcmp(text, "resume")) {
+            char *end = NULL;
+            double seconds = g_ascii_strtod(argument, &end);
+            if (*end != ' ' || !isfinite(seconds) || seconds <= 0 || seconds >= G_MAXINT64 / GST_SECOND) {
+                say("error seek_failed"); report_state(p, "stopped"); return;
+            }
+            p->recovering = TRUE;
+            p->start = seconds;
+            argument = end + 1;
+        }
         if (!valid_uri(argument)) { say("error invalid_uri"); report_state(p, "stopped"); return; }
         g_object_set(p->player, "uri", argument, NULL);
         p->loaded = TRUE; p->last_state = NULL;
         report_state(p, "loading");
         GstStateChangeReturn r = gst_element_set_state(p->player, GST_STATE_PAUSED);
         if (r == GST_STATE_CHANGE_FAILURE) { say("error open_failed"); unload(p); report_state(p, "stopped"); }
-        else if (r == GST_STATE_CHANGE_NO_PREROLL) p->live = TRUE;
+        else if (r == GST_STATE_CHANGE_NO_PREROLL) {
+            if (p->recovering) { say("error seek_failed"); unload(p); report_state(p, "stopped"); }
+            else p->live = TRUE;
+        }
     } else if (!strcmp(text, "start") && argument) {
         double value = strtod(argument, NULL);
         p->start = isfinite(value) && value > 0 ? value : 0;
@@ -172,7 +189,9 @@ static gboolean on_bus(GstBus *bus, GstMessage *message, gpointer data) {
         const char *code = "playback_failed";
         if (error) {
             if (error->domain == GST_RESOURCE_ERROR) code = error->code == GST_RESOURCE_ERROR_NOT_AUTHORIZED ? "forbidden" :
-                error->code == GST_RESOURCE_ERROR_NOT_FOUND ? "not_found" : "network_failed";
+                error->code == GST_RESOURCE_ERROR_NOT_FOUND ? "not_found" :
+                error->code == GST_RESOURCE_ERROR_READ || error->code == GST_RESOURCE_ERROR_OPEN_READ ?
+                "network_failed" : "playback_failed";
             else if (error->domain == GST_STREAM_ERROR) code = error->code == GST_STREAM_ERROR_CODEC_NOT_FOUND ||
                 error->code == GST_STREAM_ERROR_TYPE_NOT_FOUND || error->code == GST_STREAM_ERROR_WRONG_TYPE ? "unsupported" : "decode_failed";
             g_error_free(error);
@@ -198,7 +217,14 @@ static gboolean on_bus(GstBus *bus, GstMessage *message, gpointer data) {
         if (!p->prerolled) {
             p->prerolled = TRUE;
             report_media(p);
-            if (p->start > 0) {
+            if (p->recovering) {
+                p->recovering = FALSE;
+                if (p->live || !gst_element_seek_simple(p->player, GST_FORMAT_TIME,
+                        (GstSeekFlags)(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE), (gint64)(p->start * GST_SECOND))) {
+                    say("error seek_failed"); unload(p); report_state(p, "stopped"); break;
+                }
+                p->start = 0;
+            } else if (p->start > 0) {
                 gst_element_seek_simple(p->player, GST_FORMAT_TIME,
                     (GstSeekFlags)(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT), (gint64)(p->start * GST_SECOND));
                 p->start = 0;
@@ -229,6 +255,15 @@ static gboolean on_tick(gpointer data) {
     gint64 position = -1, duration = -1;
     if (!gst_element_query_position(p->player, GST_FORMAT_TIME, &position)) return TRUE;
     if (!gst_element_query_duration(p->player, GST_FORMAT_TIME, &duration)) duration = -1;
+    if (duration > 0 && !p->reported_seekable && !p->live && p->reported_media) {
+        GstQuery *q = gst_query_new_seeking(GST_FORMAT_TIME);
+        gboolean seekable = FALSE;
+        if (gst_element_query(p->player, q))
+            gst_query_parse_seeking(q, NULL, &seekable, NULL, NULL);
+        gst_query_unref(q);
+        say("seekable %d", seekable ? 1 : 0);
+        p->reported_seekable = TRUE;
+    }
     gint64 ms = position / GST_MSECOND, total = duration >= 0 ? duration / GST_MSECOND : -1;
     if (ms / 250 != p->last_position / 250 || total != p->last_duration) {
         p->last_position = ms; p->last_duration = total;
@@ -257,9 +292,6 @@ int main(int argc, char **argv) {
     /* Viewport scaling, audio sink, certificate store and buffering exactly
        as for AirPlay direct video. */
     mgu_hls_output(p.player);
-    /* Allow short interruptions of a phone-hosted HTTP source. */
-    g_object_set(p.player, "buffer-duration", (gint64)(12 * GST_SECOND),
-                 "buffer-size", (gint)(12 * 1024 * 1024), NULL);
     gint flags = 0;
     g_object_get(p.player, "flags", &flags, NULL);
     flags &= ~(GST_PLAY_FLAG_TEXT | GST_PLAY_FLAG_VIS);

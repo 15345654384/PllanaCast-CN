@@ -1,16 +1,16 @@
-# PllanaCast CN
+# PllanaCast CN 0.6.6
 
-BMW iDrive 7 MGU 中文投屏测试版，基于 [pllanaio/bmw-airplay v0.6.3](https://github.com/pllanaio/bmw-airplay/tree/v0.6.3)。保留 Leon Pllana IT-Solutions 的原始版权及 GPL-3.0-or-later 许可。非官方版本。
+BMW iDrive 7 MGU 测试版，基于 [pllanaio/bmw-airplay v0.6.3](https://github.com/pllanaio/bmw-airplay/tree/v0.6.3)。保留 Leon Pllana IT-Solutions 的版权和 GPL-3.0-or-later 许可。非官方版本。
 
-**尚未实车验收。** 苹果夸克锁屏续播仍需验证。仅在停车时测试。两个组件与上游使用相同 ID，安装前请备份。查看 [安装、卸载及回滚](CN.md) 和 [测试记录](CN_PROGRESS.md)。
+本轮优先处理 iPhone 夸克 DLNA 投屏中断。恢复原版德文菜单、显示比例和启动缓冲。车机只能在片源仍可访问时续播。锁屏与首帧退出均待实车验证。
 
-发布目录可用后，在 MGU Store 添加 `15345654384/PllanaCast-CN`，选择 Releases。确认接收器与应用均为同一 CN 版本后再安装。请勿从其他来源混装。
+在 MGU Store 刷新 `15345654384/PllanaCast-CN` 的 Releases 来源，同时更新 0.6.6 接收器和应用。停车后打开应用，选择 **Verbinden** 连接。请先阅读[安装和回滚说明](CN.md)及[验证记录](CN_PROGRESS.md)。
 
-推送 main 自动构建。手动运行 Store release 并勾选发布，可在测试通过后创建新版本并更新商店目录。已经发布的版本不会自动覆盖。
+推送开发分支和 main 触发自动编译，生成两个安装包、目录和校验文件。手动发布需通过原生播放器测试和商店校验。
 
 ---
 
-> **PllanaCast CN 0.6.4** · [中文安装与回滚](CN.md) · [构建和测试记录](CN_PROGRESS.md) · 实车待验。以下为上游原始说明。
+以下为上游原始说明。
 
 <img src="airplay/branding/pllana-airplay-logo.png" alt="pllana.io AirPlay logo" width="140">
 

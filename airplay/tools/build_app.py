@@ -27,7 +27,7 @@ spec.loader.exec_module(build)
 work = Path(tempfile.mkdtemp(prefix='app-', dir=ROOT / '.build/airplay'))
 kit = work / 'kit'
 shutil.copytree(SDK / 'kit', kit)
-render, display = configure_kit(kit, prebaked_fonts=True)
+render, display = configure_kit(kit)
 build.KIT, build.SDK = str(kit), str(SDK / 'oap-sdk')
 build.APPS, build.DIST = str(ROOT / 'apps'), str(ROOT / 'dist')
 build.build('pllana_airplay')
@@ -63,7 +63,7 @@ record = {
     'sdk_index_sha256': sha(SDK / 'oap-sdk/index.js'),
     'sdk_render_patch_sha256': sha(render),
     'sdk_display_patch_sha256': sha(display),
-    'cn_font_sha256': sha(kit / 'runtime/fonts/airplay.json'),
+    'german_font_sha256': sha(kit / 'runtime/fonts/airplay.json'),
 }
 (ROOT / 'dist/airplay-build-provenance.json').write_text(json.dumps(record, indent=2))
 print(json.dumps({'app': str(bundle), 'bytes': bundle.stat().st_size, 'sha256': record['app_sha256']}))

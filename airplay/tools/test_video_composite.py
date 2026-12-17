@@ -51,7 +51,7 @@ const canvas = { n: 2, u: new Uint32Array(bytes), f: new Float32Array(bytes),
     clip: function (x, y, w, h) { this.u[this.n++] = 13; [x,y,w,h].forEach(v => { this.f[this.n++] = v; }); return this; },
     noclip: function () { this.u[this.n++] = 14; return this; } };
 canvas.u[0] = 1; canvas.u[1] = 0x000000ff;
-bridge.draw(canvas, 0, 0, w, h, source, 'contain');
+bridge.draw(canvas, 0, 0, w, h, source, 'stretch');
 messages.push(message(7, Buffer.from(canvas.u.slice(0, canvas.n).buffer)));
 fs.writeFileSync(output, Buffer.concat(messages));
 '''
@@ -129,17 +129,17 @@ def check_pixels(pam, frame, width, height):
         raise AssertionError('Unexpected real renderer framebuffer: ' + str(actual))
     pixels = memoryview(data)[start:]
     empty = 0
-    # Black bars are part of the native frame. Verify the complete black mask
-    # away from interpolation boundaries.
-    for y in range(2,height-2,3):
-        for x in range(2,width-2,3):
+    first = None
+    for y in range(height):
+        for x in range(width):
             at = (y * width + x) * 4
-            black = max(pixels[at:at+3]) <= 4
-            empty += int(black)
-            values = [max(rgb(frame,int((x+i+.5)*frame[0]/width),int((y+j+.5)*frame[1]/height)))
-                      for i in (-2,2) for j in (-2,2)]
-            if (max(values)<=4 and not black) or (min(values)>15 and black):
-                raise AssertionError('Unexpected black mask at %d,%d' % (x,y))
+            if max(pixels[at:at + 3]) <= 4:
+                empty += 1
+                if first is None:
+                    first = [x, y]
+    if empty:
+        raise AssertionError('%dx%d actual composition has %d empty pixels; first at %s' %
+                             (width, height, empty, first))
     # Compare all corners, edge midpoints and center to the actual native
     # frame. Native HLS tests separately prove its source-corner pattern.
     for y in [8, height // 2, height - 9]:
@@ -150,7 +150,7 @@ def check_pixels(pam, frame, width, height):
             if any(abs(a - b) > 10 for a, b in zip(expected, observed)):
                 raise AssertionError('Composited source point %d,%d: expected %s, got %s' %
                                      (x, y, expected, observed))
-    return {'width': width, 'height': height, 'blackSamples': empty,
+    return {'width': width, 'height': height, 'emptyPixels': empty,
             'nativeWidth': frame[0], 'nativeHeight': frame[1], 'sourcePoints': 9}
 
 
@@ -169,7 +169,7 @@ def composite(binary, app, retained, width, height, name):
         run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', pam,
              '-frames:v', '1', WORK / (name + '.png')])
         result = check_pixels(pam, frame, width, height)
-        print('Real mgu-render composition: %s, complete source, verified padding' % name, flush=True)
+        print('Real mgu-render composition: %s, complete source, no empty viewport pixels' % name, flush=True)
         return dict(result, name=name)
     finally:
         shared.unlink(missing_ok=True)

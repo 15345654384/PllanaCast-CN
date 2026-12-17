@@ -82,7 +82,7 @@ Promise.resolve(started).then(async()=>{
     confirmStop();await closePending;assert.strictEqual(closedViews,1);
     stopResult=Promise.reject(Error('receiver_stop_failed'));
     await clicks.BTN_CLOSE();assert.strictEqual(closedViews,1,'failed disconnect must keep the UI open');
-    await renderLoop();assert(/未确认断开/.test(lastNotice),'failed disconnect is visible and retryable');
+    await renderLoop();assert(/nicht bestätigt/.test(lastNotice),'failed disconnect is visible and retryable');
     stopResult=null;
     await clicks.BTN_STOP();assert.strictEqual(receiver.stops,4,'failed stop can be retried');
     await signals.SIGTERM();signals.exit();

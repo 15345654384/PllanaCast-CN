@@ -22,7 +22,6 @@ def configure_kit(kit, prebaked_fonts=False):
         data = json.loads(atlas)
         output.mkdir(parents=True, exist_ok=True)
         (output / 'airplay.json').write_bytes(atlas)
-        shutil.copy2(fonts / 'Noto-OFL.txt', output / 'Noto-OFL.txt')
         data['family'] = 'label'
         (output / 'label.json').write_text(json.dumps(data, separators=(',', ':')), encoding='utf8')
         for name in ['LICENCE.txt', 'COPYRIGHT.txt']:

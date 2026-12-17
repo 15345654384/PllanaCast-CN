@@ -87,6 +87,7 @@ async function native(runtime) {
     fs.chmodSync(dataDir, 0o700);
     const player = new MediaPlayer({ runtime, dataDir, audioSink: 'fakesink sync=true' });
     const seen = [];
+    let renderer;
     player.on('state', s => { if (seen[seen.length - 1] !== s.state) seen.push(s.state); });
     const until = async (test, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (test()) return; await wait(50); } throw Error('timeout: ' + what + ' states ' + seen.join(',')); };
     try {
@@ -115,7 +116,7 @@ async function native(runtime) {
         assert.strictEqual(player.state.error, 'player_not_found');
         // Full chain: an Android controller drives the renderer over UPnP.
         const { DlnaRenderer } = require('../apps/pllana_airplay/dlna_renderer');
-        const renderer = new DlnaRenderer({ player, dataDir, port: 0, ssdpPort: 0, allowLoopback: true, host: '127.0.0.1', interfaces: () => ({}) });
+        renderer = new DlnaRenderer({ player, dataDir, port: 0, ssdpPort: 0, allowLoopback: true, host: '127.0.0.1', interfaces: () => ({}) });
         await renderer.start();
         const soap = (action, args) => new Promise((resolve, reject) => {
             const type = 'urn:schemas-upnp-org:service:AVTransport:1';
@@ -128,16 +129,19 @@ async function native(runtime) {
         assert.strictEqual(await soap('SetAVTransportURI', { CurrentURI: base + 'clip.mp4', CurrentURIMetaData: '' }), 200);
         assert.strictEqual(await soap('Play', { Speed: 1 }), 200);
         await until(() => renderer.presentation() && renderer.presentation().transport === 'PLAYING' && renderer.presentation().frame, 10000, 'UPnP playback');
-        // The media server stays reachable while the control point goes silent.
-        const initialPosition = player.state.position;
-        await until(() => player.state.position > initialPosition + 1, 5000, 'controller idle');
+        // Leave the controller idle. Feed the two protocol lines produced by
+        // a network fault, then use the real playbin to reopen and seek.
+        const events = [];
+        renderer.on('diagnostic', code => events.push(code));
+        await until(() => renderer.recovery.point && renderer.recovery.point.position >= 1.5, 6000, 'seekable progress while controller silent');
+        const resumeAt = renderer.recovery.point.position;
+        player.line('MGU_PLAYER error network_failed');
+        player.line('MGU_PLAYER state stopped');
+        assert.strictEqual(renderer.transport.state, 'TRANSITIONING');
+        await until(() => events.includes('dlna_resume_progress') && player.state.frame, 9000, 'native resume from checkpoint');
+        assert(player.state.position >= resumeAt && player.state.position < resumeAt + 2, 'resume position');
         assert.strictEqual(renderer.transport.state, 'PLAYING');
-        const bytes = fs.readFileSync(player.state.file);
-        const w = bytes.readUInt32LE(8), h = bytes.readUInt32LE(12);
-        const row = 64 + bytes.readUInt32LE(20) * w * h * 3 / 2 + w * Math.floor(h / 2);
-        const border = Math.floor((w - h * 16 / 9) / 2);
-        assert(border > 20 && bytes[row + border - 10] <= 18 && bytes[row + w - border + 10] <= 18);
-        assert(bytes.slice(row + border + 10, row + w - border - 10).some(y => y > 80));
+        console.log('DLNA controller idle, injected network error, real native resume', resumeAt, '->', player.state.position);
         assert.strictEqual(await soap('Seek', { Unit: 'REL_TIME', Target: '0:00:05' }), 200);
         await until(() => player.state.position >= 5, 5000, 'UPnP seek');
         assert.strictEqual(await soap('Stop', {}), 200);
@@ -147,7 +151,7 @@ async function native(runtime) {
         assert(!fs.existsSync(file), 'shared frame file removed on close');
         assert.deepStrictEqual(fs.readdirSync(dataDir).filter(n => /viewport/.test(n)), [], 'no viewport files left');
         console.log('Native player: ' + seen.join(' -> '));
-    } finally { await player.close(); server.close(); }
+    } finally { if (renderer) await renderer.stop(); await player.close(); server.close(); }
 }
 
 (async () => {

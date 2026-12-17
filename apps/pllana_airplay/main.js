@@ -41,16 +41,16 @@ mgu.run({ async start(ctx) {
     });
     ui.onClick('BTN_START', () => {
         if (disconnecting) return;
-        notice = receiver.start('auto', screenViewport()) ? '' : (diagnose(uid) || '接收服务正在启动，请重试');
+        notice = receiver.start('auto', screenViewport()) ? '' : (diagnose(uid) || 'Empfangsdienst startet noch. Bitte erneut versuchen.');
     });
     ui.onClick('BTN_END_VIDEO', () => {
         if (state.mode === 'hls' || state.phase === 'loading' || state.playlistPending)
-            notice = receiver.endVideo() ? '' : '视频控制暂不可用';
-        else notice = '当前没有视频';
+            notice = receiver.endVideo() ? '' : 'Videosteuerung noch nicht verfügbar.';
+        else notice = 'Kein Video aktiv.';
     });
     const endSession = async close => {
         controlsUntil = Date.now() + 8000;
-        notice = '正在断开 AirPlay…';
+        notice = 'AirPlay-Verbindung wird getrennt …';
         if (!disconnecting) disconnecting = receiver.stop();
         try {
             await disconnecting;
@@ -59,14 +59,14 @@ mgu.run({ async start(ctx) {
         } catch (e) {
             closing = false;
             controlsUntil = Date.now() + 8000;
-            notice = '未确认断开，请重试';
+            notice = 'Trennen wurde nicht bestätigt. Bitte erneut versuchen.';
         } finally { disconnecting = null; }
     };
     ui.onClick('BTN_STOP', () => endSession(false));
     ui.onClick('BTN_MIRROR', () => {
-        if (isAudio(state)) { notice = '请在 iPhone 上启动屏幕镜像'; return; }
+        if (isAudio(state)) { notice = 'Bildschirmsynchronisierung am iPhone starten.'; return; }
         if (state.detached || state.mode === 'hls' || state.playlistPending) { notice = ''; receiver.resumeMirror(); controlsUntil = 0; }
-        else notice = '没有视频，已在镜像模式';
+        else notice = 'Kein Video aktiv – die Spiegelung läuft bereits.';
     });
     ui.onClick('BTN_CLOSE', () => endSession(true));
     const musicControl = action => {
@@ -81,7 +81,7 @@ mgu.run({ async start(ctx) {
             // Off -> repeat all -> repeat one -> off.
             value = music.repeat === 0 ? 2 : music.repeat === 2 ? 1 : 0;
         }
-        notice = receiver.musicControl(action, value) ? '' : '音乐控制暂不可用';
+        notice = receiver.musicControl(action, value) ? '' : 'Musiksteuerung noch nicht verfügbar.';
     };
     // The BMW renderer owns display focus. CarPlay, a call, or Home may hide
     // this view without ending the phone's AirPlay session.
@@ -118,12 +118,12 @@ mgu.run({ async start(ctx) {
         if (!isAudio(state) && state.frame && !resizing && video.attach(state.file, state.frame.generation)) {
             c.clear('#000000');
             // The native output follows this exact viewport in both axes.
-            video.draw(c, 0, 0, size.w, size.h, state.frame, 'contain');
+            video.draw(c, 0, 0, size.w, size.h, state.frame, state.mode === 'hls' ? 'stretch' : 'contain');
         } else if (transitioning || resizing) {
             c.clear('#000000');
             logo.draw(c, size.w / 2 - 32, size.h / 2 - 70, 64, 64);
-            c.text(state.sender === 'android' && state.mode === 'mirror' ? '手机已连接，正在等待首帧…' :
-                state.phase === 'loading' || resizing ? '正在加载视频…' : '正在恢复屏幕镜像…',
+            c.text(state.sender === 'android' && state.mode === 'mirror' ? 'Android verbunden – warte auf das erste Bild …' :
+                state.phase === 'loading' || resizing ? 'Video wird geladen …' : 'Bildschirmspiegelung wird fortgesetzt …',
                 size.w / 2, size.h / 2 + 32, 28, '#c0cedd', { font: 'airplay', align: 'center' });
         } else {
             // While the receiver service is unreachable, say why (every 2 s).

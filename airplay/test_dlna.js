@@ -175,26 +175,74 @@ const value = (body, name) => { const m = new RegExp('<' + name + '>([\\s\\S]*?)
     await soap(port, 'AVTransport', 'Stop', { InstanceID: 0 });
     assert.deepStrictEqual(player.commands[player.commands.length - 1], ['stop']);
     assert.strictEqual(renderer.presentation(), null);
-    // A remote pause must survive network errors. A finite VOD can resume once.
+    // Timers only advance on demand. All transport requests still use SOAP.
+    const pending = new Map();
+    renderer.recovery.timers = {
+        setTimeout(fn, ms) { pending.set(fn, ms); return fn; },
+        clearTimeout(fn) { pending.delete(fn); }
+    };
+    const fire = ms => {
+        assert.deepStrictEqual(Array.from(pending.values()), [ms]);
+        const fn = pending.keys().next().value;
+        pending.delete(fn); fn();
+    };
     const diagnostic = [];
     renderer.on('diagnostic', code => diagnostic.push(code));
     const movie = 'https://example.org/movie.mp4';
     const setMovie = () => soap(port, 'AVTransport', 'SetAVTransportURI', {InstanceID:0, CurrentURI:movie});
-    await setMovie();
-    await soap(port, 'AVTransport', 'Play', {InstanceID:0, Speed:1});
-    player.update({state:'playing', position:32, duration:90, error:null});
+    const playMovie = async (fields) => {
+        await setMovie();
+        await soap(port, 'AVTransport', 'Play', {InstanceID:0, Speed:1});
+        player.update(Object.assign({ state:'playing', media:'video', position:32, duration:90, seekable:true, error:null }, fields));
+        player.emit('position');
+    };
+    const fail = () => player.update({state:'stopped', error:'player_network_failed'});
+    await playMovie();
     await soap(port, 'AVTransport', 'Pause', {InstanceID:0});
-    player.update({state:'stopped', error:'player_network_failed'});
+    fail();
     assert(diagnostic.includes('dlna_remote_pause'));
-    assert(!diagnostic.includes('dlna_resume_network'));
-    await setMovie();
-    await soap(port, 'AVTransport', 'Play', {InstanceID:0, Speed:1});
-    player.update({state:'playing', position:32, duration:90, error:null});
-    player.update({state:'stopped', error:'player_network_failed'});
-    assert.deepStrictEqual(player.commands.slice(-2), [['load', movie, 32], ['play']]);
-    player.update({state:'stopped', error:'player_network_failed'});
+    assert.strictEqual(pending.size, 0);
+    await playMovie();
+    fail();
+    for (const ms of [1000, 4000, 10000]) {
+        assert.strictEqual(renderer.transport.state, 'TRANSITIONING');
+        fire(ms);
+        assert.deepStrictEqual(player.commands.slice(-2), [['load', movie, 32], ['play']]);
+        player.update({ position:0, duration:-1, state:'loading', error:null });
+        fail();
+    }
     assert.strictEqual(renderer.transport.state, 'STOPPED');
-    assert.strictEqual(diagnostic.filter(c => c === 'dlna_resume_network').length, 1);
+    assert(diagnostic.includes('dlna_resume_exhausted'));
+    assert.strictEqual(pending.size, 0);
+    for (const fields of [{seekable:false},{duration:-1},{position:0},{position:89},{media:'audio'}]) {
+        await playMovie(fields); fail();
+        assert.strictEqual(pending.size, 0);
+    }
+    for (const error of ['player_forbidden','player_not_found','player_unsupported','player_decode_failed','player_seek_failed']) {
+        await playMovie(); player.update({ state:'stopped', error });
+        assert.strictEqual(pending.size, 0);
+    }
+    await playMovie();
+    player.update({ state:'buffering' });
+    fire(15000);
+    player.update({ state:'playing', position:33 }); player.emit('position');
+    assert.strictEqual(renderer.transport.state, 'PLAYING', 'natural recovery cancels pending retry');
+    fire(15000); fire(1000);
+    assert.deepStrictEqual(player.commands.slice(-2), [['load', movie, 33], ['play']]);
+    player.update({ state:'playing', media:'video', position:34 }); player.emit('position');
+    assert(diagnostic.includes('dlna_resume_progress'));
+    for (const action of ['Pause','Stop','Seek','SetAVTransportURI']) {
+        await playMovie(); fail();
+        const stale = pending.keys().next().value;
+        await soap(port, 'AVTransport', action, {InstanceID:0, Unit:'REL_TIME', Target:'0:00:10', CurrentURI:movie+'?next'});
+        const count = player.commands.length;
+        stale();
+        assert.strictEqual(player.commands.length, count, action);
+        assert.strictEqual(pending.size, 0, action);
+    }
+    await playMovie(); player.update({state:'ended'});
+    assert.strictEqual(pending.size, 0);
+    await playMovie(); fail();
     assert(!diagnostic.join('').includes(movie));
 
     // Unsubscribe, then stop: goodbye on every WLAN interface.
@@ -202,6 +250,7 @@ const value = (body, name) => { const m = new RegExp('<' + name + '>([\\s\\S]*?)
     assert.strictEqual((await request(port, 'UNSUBSCRIBE', '/dlna/AVTransport/event', null, { SID: subscribed.headers.sid })).status, 412);
     sent.length = 0;
     await renderer.stop();
+    assert.strictEqual(pending.size, 0);
     assert(sent.length >= 6 && sent.every(m => /NTS: ssdp:byebye/.test(m.text)));
     assert(!renderer.running && renderer.presentation() === null);
     phone.close();

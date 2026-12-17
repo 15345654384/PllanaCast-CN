@@ -41,7 +41,5 @@ ihrer jeweiligen Inhaber. Es wird keine offizielle Unterstützung behauptet.
 ## PllanaCast CN
 
 本地修改版基于 pllanaio/bmw-airplay v0.6.3，沿用 GPL-3.0-or-later。
-中文界面、等比显示、DLNA 恢复逻辑及测试由本分支修改，未经原作者或宝马认证。
-新增中文字形取自 Noto Sans CJK SC Regular，© 2014-2021 Adobe，
-SIL OFL 1.1，见 assets/fonts/Noto-OFL.txt（应用内 javascript/kit/fonts/Noto-OFL.txt）。
-来源 https://github.com/notofonts/noto-cjk/tree/main/Sans/OTF/SimplifiedChinese
+本版本修改 DLNA 恢复逻辑、播放位置处理及测试，未经原作者或宝马认证。
+0.6.6 使用上游原版应用字体。仓库保留旧版字体工具及其许可文件。
